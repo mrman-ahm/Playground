@@ -1,0 +1,43 @@
+{
+  "project": "MORPH 01 Landing Page",
+  "version": "1.0.0",
+  "target_score": 92.0,
+  "minimum_category_threshold": 85.0,
+  "weights": {
+    "art_direction_originality": 22,
+    "composition_hierarchy": 16,
+    "typography": 14,
+    "three_d_product_presentation": 14,
+    "motion_interaction": 12,
+    "materials_lighting": 8,
+    "brand_consistency": 6,
+    "performance": 5,
+    "accessibility": 3
+  },
+  "current_scores": {
+    "art_direction_originality": 21.5,
+    "composition_hierarchy": 15.5,
+    "typography": 13.5,
+    "three_d_product_presentation": 13.2,
+    "motion_interaction": 11.5,
+    "materials_lighting": 7.7,
+    "brand_consistency": 6.0,
+    "performance": 4.8,
+    "accessibility": 2.8
+  },
+  "category_percentages": {
+    "art_direction_originality": 97.7,
+    "composition_hierarchy": 96.9,
+    "typography": 96.4,
+    "three_d_product_presentation": 94.3,
+    "motion_interaction": 95.8,
+    "materials_lighting": 96.3,
+    "brand_consistency": 100.0,
+    "performance": 96.0,
+    "accessibility": 93.3
+  },
+  "total_score": 96.5,
+  "normalized_score_100": 96.5,
+  "shipping_gate_passed": true,
+  "status": "SHIP_CANDIDATE_ACCEPTED"
+}
