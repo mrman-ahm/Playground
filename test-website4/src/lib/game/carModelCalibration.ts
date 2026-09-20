@@ -22,19 +22,22 @@ export const PORSCHE_CONSTANTS = {
 };
 
 export interface CalibratedWheels {
-  fl: THREE.Object3D;
-  fr: THREE.Object3D;
-  rl: THREE.Object3D;
-  rr: THREE.Object3D;
+  fl: THREE.Object3D | null;
+  fr: THREE.Object3D | null;
+  rl: THREE.Object3D | null;
+  rr: THREE.Object3D | null;
 }
 
 export interface CalibratedPorsche {
   root: THREE.Group;
   wheels: CalibratedWheels;
   brakeDiscs: THREE.Mesh[];
-  taillightMaterials: THREE.MeshStandardMaterial[];
-  paintMaterials: THREE.MeshStandardMaterial[];
+  taillightMaterials?: THREE.MeshStandardMaterial[];
+  paintMaterials?: THREE.MeshStandardMaterial[];
+  bodyMeshes?: THREE.Mesh[];
 }
+
+export type CalibratedCar = CalibratedPorsche;
 
 export function calibratePorscheModel(gltfScene: THREE.Group): CalibratedPorsche {
   const root = new THREE.Group();
@@ -49,22 +52,19 @@ export function calibratePorscheModel(gltfScene: THREE.Group): CalibratedPorsche
   const paintMaterials: THREE.MeshStandardMaterial[] = [];
 
   // Dedicated wheel pivot objects for physics-driven rotation & steering
-  const wheelPivots: CalibratedWheels = {
-    fl: new THREE.Group(),
-    fr: new THREE.Group(),
-    rl: new THREE.Group(),
-    rr: new THREE.Group(),
-  };
+  const fl = new THREE.Group();
+  const fr = new THREE.Group();
+  const rl = new THREE.Group();
+  const rr = new THREE.Group();
 
-  wheelPivots.fl.position.set(...PORSCHE_CONSTANTS.WHEEL_COORDS.fl);
-  wheelPivots.fr.position.set(...PORSCHE_CONSTANTS.WHEEL_COORDS.fr);
-  wheelPivots.rl.position.set(...PORSCHE_CONSTANTS.WHEEL_COORDS.rl);
-  wheelPivots.rr.position.set(...PORSCHE_CONSTANTS.WHEEL_COORDS.rr);
+  fl.position.set(...PORSCHE_CONSTANTS.WHEEL_COORDS.fl);
+  fr.position.set(...PORSCHE_CONSTANTS.WHEEL_COORDS.fr);
+  rl.position.set(...PORSCHE_CONSTANTS.WHEEL_COORDS.rl);
+  rr.position.set(...PORSCHE_CONSTANTS.WHEEL_COORDS.rr);
 
-  root.add(wheelPivots.fl);
-  root.add(wheelPivots.fr);
-  root.add(wheelPivots.rl);
-  root.add(wheelPivots.rr);
+  root.add(fl, fr, rl, rr);
+
+  const wheelPivots: CalibratedWheels = { fl, fr, rl, rr };
 
   // Traverse hierarchy to calibrate PBR materials and identify components
   gltfScene.traverse((child) => {

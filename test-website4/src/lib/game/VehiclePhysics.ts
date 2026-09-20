@@ -16,10 +16,12 @@ export interface VehicleState {
   gear: number; // -1: R, 0: N, 1-6: Gears
   steerAngle: number;
   slipAngle: number;
+  lateralSlip: number;
   isDrifting: boolean;
   brakeHeat: number; // 0 (ambient) to 1 (glowing hot)
   throttle: number;
   brake: number;
+  handbrake: boolean;
 }
 
 const GEAR_MAX_SPEEDS = [0, 75, 120, 165, 210, 255, 310]; // km/h limits
@@ -48,7 +50,21 @@ export class VehiclePhysics {
   private readonly dragCoefficient = 0.38;
   private readonly downforceFactor = 0.0035;
 
-  public update(dt: number, inputs: VehicleInputs): void {
+  public update(
+    arg1: number | VehicleInputs,
+    arg2?: VehicleInputs | number,
+    surfaceGrip: number = 1.0
+  ): void {
+    let dt: number;
+    let inputs: VehicleInputs;
+    if (typeof arg1 === 'number') {
+      dt = arg1;
+      inputs = (arg2 as VehicleInputs) || { throttle: 0, brake: 0, steer: 0, handbrake: false };
+    } else {
+      inputs = arg1;
+      dt = (arg2 as number) || 0.016;
+    }
+
     this.currentInputs = inputs;
     const clampedDt = Math.min(dt, 0.1);
 
@@ -128,7 +144,7 @@ export class VehiclePhysics {
     }
 
     // 5. Lateral Grip & Drift Physics
-    const baseGrip = 1.25 + downforce * 0.05;
+    const baseGrip = (1.25 + downforce * 0.05) * Math.max(0.2, surfaceGrip);
     let lateralGrip = baseGrip;
 
     if (inputs.handbrake) {
@@ -196,10 +212,12 @@ export class VehiclePhysics {
       gear: this.gear,
       steerAngle: this.steerAngle,
       slipAngle: this.slipAngle,
+      lateralSlip: this.slipAngle,
       isDrifting: this.isDrifting,
       brakeHeat: this.brakeHeat,
       throttle: this.currentInputs.throttle,
       brake: this.currentInputs.brake,
+      handbrake: this.currentInputs.handbrake,
     };
   }
 
