@@ -12,6 +12,7 @@ async function run() {
   console.log('Launching browser for Porsche 992 GT3 R visual verification...');
   const browser = await puppeteer.launch({
     headless: 'new',
+    executablePath: '/usr/bin/chromium',
     args: [
       '--no-sandbox',
       '--disable-setuid-sandbox',
@@ -29,14 +30,17 @@ async function run() {
   console.log('Navigating to http://localhost:3000 ...');
   await page.goto('http://localhost:3000', { waitUntil: 'networkidle0', timeout: 45000 });
 
-  // Wait for loading screen to clear (loadingProgress turns null)
-  console.log('Waiting for 3D Porsche and circuit to calibrate...');
+  // Wait for loading screen to clear (loadingProgress turns null and overlay disappears)
+  console.log('Waiting for 3D Porsche GLB and circuit to calibrate...');
+  await page.waitForSelector('canvas');
   await page.waitForFunction(() => {
-    return document.querySelector('canvas') !== null;
-  }, { timeout: 30000 });
+    const text = document.body.innerText;
+    return !text.includes('INITIALIZING') && !text.includes('CALIBRATING');
+  }, { timeout: 60000 });
 
-  // Additional 3 seconds for shader compilation & GLTF loading
-  await new Promise((r) => setTimeout(r, 4000));
+  // Focus canvas and unlock audio
+  await page.click('canvas');
+  await new Promise((r) => setTimeout(r, 1000));
 
   // 1. Initial Grid Capture
   console.log('Capturing 01_chase_grid.png...');
@@ -46,10 +50,10 @@ async function run() {
   console.log('Driving Porsche GT3 R down straight...');
   await page.keyboard.down('KeyW');
   await new Promise((r) => setTimeout(r, 2500));
-  await page.keyboard.up('KeyW');
 
   console.log('Capturing 02_high_speed_chase.png...');
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'porsche_02_high_speed_chase.png') });
+  await page.keyboard.up('KeyW');
 
   // 3. Switch to Cockpit View
   console.log('Switching to Driver Cockpit View [KeyC]...');

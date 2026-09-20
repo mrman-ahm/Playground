@@ -10,7 +10,7 @@ test('carModelCalibration exports accurate dimensions and ground offset', () => 
   assert.equal(PORSCHE_CONSTANTS.GROUND_OFFSET_Y, -0.0202);
   assert.equal(PORSCHE_CONSTANTS.DIMENSIONS.width, 2.05);
   assert.equal(PORSCHE_CONSTANTS.DIMENSIONS.length, 4.77);
-  assert.deepEqual(PORSCHE_CONSTANTS.COCKPIT_EYE, [0.306, 0.765, 0.48]);
+  assert.deepEqual(PORSCHE_CONSTANTS.COCKPIT_EYE, [0.306, 0.90, -0.05]);
 });
 
 test('calibratePorscheModel organizes hierarchy and identifies wheel/brake components', () => {

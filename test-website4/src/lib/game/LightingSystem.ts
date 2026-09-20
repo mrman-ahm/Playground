@@ -8,89 +8,107 @@ export class LightingSystem {
   public tailLights: THREE.Mesh[] = [];
   public rearBrakePointLight: THREE.PointLight;
   private brakeDiscs: THREE.Mesh[] = [];
+  private taillightMaterials: THREE.MeshStandardMaterial[] = [];
   private carGroup: THREE.Group;
 
-  constructor(carGroup: THREE.Group, brakeDiscs: THREE.Mesh[] = []) {
+  constructor(
+    carGroup: THREE.Group,
+    brakeDiscs: THREE.Mesh[] = [],
+    taillightMaterials: THREE.MeshStandardMaterial[] = []
+  ) {
     this.carGroup = carGroup;
     this.brakeDiscs = brakeDiscs;
+    this.taillightMaterials = taillightMaterials;
 
     // 1. Dual Xenon Projector Headlights
-    const headlightColor = 0xdff0ff;
-    const intensity = 320;
-    const distance = 65;
-    const angle = Math.PI / 7;
-    const penumbra = 0.45;
+    const headlightColor = 0xdfe0ff;
+    const intensity = 420;
+    const distance = 90;
+    const angle = Math.PI / 6.5; // ~27 degrees spread
+    const penumbra = 0.6;
 
     // Left Headlight
     this.leftSpotlight = new THREE.SpotLight(headlightColor, intensity, distance, angle, penumbra, 1.6);
-    this.leftSpotlight.position.set(-0.65, 0.63, 1.80);
+    this.leftSpotlight.position.set(0.65, 0.645, 1.77);
     this.leftSpotlight.castShadow = true;
     this.leftSpotlight.shadow.mapSize.width = 1024;
     this.leftSpotlight.shadow.mapSize.height = 1024;
     this.leftSpotlight.shadow.bias = -0.0005;
 
     const leftTarget = new THREE.Object3D();
-    leftTarget.position.set(-0.65, 0.1, 30.0);
+    leftTarget.position.set(0.65, 0.0, 42.0);
     carGroup.add(leftTarget);
     this.leftSpotlight.target = leftTarget;
     carGroup.add(this.leftSpotlight);
 
     // Right Headlight
     this.rightSpotlight = new THREE.SpotLight(headlightColor, intensity, distance, angle, penumbra, 1.6);
-    this.rightSpotlight.position.set(0.65, 0.63, 1.80);
+    this.rightSpotlight.position.set(-0.65, 0.645, 1.77);
     this.rightSpotlight.castShadow = true;
     this.rightSpotlight.shadow.mapSize.width = 1024;
     this.rightSpotlight.shadow.mapSize.height = 1024;
     this.rightSpotlight.shadow.bias = -0.0005;
 
     const rightTarget = new THREE.Object3D();
-    rightTarget.position.set(0.65, 0.1, 30.0);
+    rightTarget.position.set(-0.65, 0.0, 42.0);
     carGroup.add(rightTarget);
     this.rightSpotlight.target = rightTarget;
     carGroup.add(this.rightSpotlight);
 
-    // 2. Volumetric Headlight Cones (Cutting through wet mist)
-    const coneGeom = new THREE.CylinderGeometry(0.1, 3.2, 22, 24, 1, true);
-    // Cylinder by default is oriented along Y. Rotate geometry so length is along Z forward
+    // 2. Volumetric Headlight Beams (Photorealistic atmospheric xenon mist)
+    const beamLength = 20.0;
+    const coneGeom = new THREE.CylinderGeometry(1.15, 0.04, beamLength, 32, 1, true);
     coneGeom.rotateX(Math.PI / 2);
-    coneGeom.translate(0, 0, 11); // base at 0, cone extends to +22 on Z
+    coneGeom.translate(0, 0, beamLength / 2);
 
-    const coneMat = new THREE.MeshBasicMaterial({
-      color: 0xcde5ff,
+    const beamMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(0xcfe4ff) },
+        uIntensity: { value: 0.045 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uIntensity;
+        varying vec2 vUv;
+        void main() {
+          float lengthFade = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 2.2);
+          float radialFade = sin(vUv.x * 3.14159265);
+          float alpha = lengthFade * radialFade * uIntensity;
+          if (alpha < 0.0008) discard;
+          gl_FragColor = vec4(uColor, alpha);
+        }
+      `,
       transparent: true,
-      opacity: 0.16,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
 
-    const leftCone = new THREE.Mesh(coneGeom, coneMat);
-    leftCone.position.set(-0.65, 0.63, 1.80);
+    const leftCone = new THREE.Mesh(coneGeom, beamMaterial);
+    leftCone.position.set(0.65, 0.645, 1.77);
+    leftCone.rotation.x = 0.032; // Angled downwards onto asphalt
+    leftCone.rotation.y = -0.012;
     carGroup.add(leftCone);
     this.volumetricBeams.push(leftCone);
 
-    const rightCone = new THREE.Mesh(coneGeom, coneMat.clone());
-    rightCone.position.set(0.65, 0.63, 1.80);
+    const rightCone = new THREE.Mesh(coneGeom, beamMaterial.clone());
+    rightCone.position.set(-0.65, 0.645, 1.77);
+    rightCone.rotation.x = 0.032; // Angled downwards onto asphalt
+    rightCone.rotation.y = 0.012;
     carGroup.add(rightCone);
     this.volumetricBeams.push(rightCone);
 
-    // 3. Rear LED Lightbar & Brake Light
-    const tailGeom = new THREE.BoxGeometry(1.65, 0.06, 0.08);
-    const tailMat = new THREE.MeshStandardMaterial({
-      color: 0x550005,
-      emissive: new THREE.Color(0xff1122),
-      emissiveIntensity: 0.8,
-      roughness: 0.2,
-      metalness: 0.1,
-    });
-    const tailMesh = new THREE.Mesh(tailGeom, tailMat);
-    tailMesh.position.set(0, 0.82, -2.18);
-    carGroup.add(tailMesh);
-    this.tailLights.push(tailMesh);
-
-    // Pointlight for rear red brake flare
-    this.rearBrakePointLight = new THREE.PointLight(0xff1122, 0, 8, 2.0);
-    this.rearBrakePointLight.position.set(0, 0.82, -2.25);
+    // 3. Rear Brake Flare & Point Light
+    // High-power red point light illuminating wet asphalt behind vehicle during threshold braking
+    this.rearBrakePointLight = new THREE.PointLight(0xff0022, 0, 12, 2.0);
+    this.rearBrakePointLight.position.set(0, 0.68, -2.15);
     carGroup.add(this.rearBrakePointLight);
 
     // Ensure brake disc materials have emissive properties ready
@@ -110,7 +128,7 @@ export class LightingSystem {
   public update(state: VehicleState, delta: number): void {
     // 1. Update Brake Rotor Incandescent Glow
     const heat = Math.min(Math.max(state.brakeHeat, 0), 1.0);
-    // Exponential curve: visible glow starts around 0.2, reaches searing orange at 1.0
+    // Exponential curve: glowing hot carbon-ceramic look under threshold braking
     const emissiveIntensity = heat > 0.05 ? Math.pow(heat, 1.8) * 4.5 : 0;
 
     for (const disc of this.brakeDiscs) {
@@ -119,10 +137,24 @@ export class LightingSystem {
       }
     }
 
-    // 2. Rear Brake Light Flares
+    // 2. Rear Brake Light Flares (Authentic 992 GT3 R lightbar modulation)
     const isBraking = state.brake > 0.05 || (state.handbrake && state.speedKmh > 5);
     const isReversing = state.gear === -1;
 
+    for (const mat of this.taillightMaterials) {
+      if (isReversing) {
+        mat.emissive.setHex(0xffffff);
+        mat.emissiveIntensity = 2.5;
+      } else if (isBraking) {
+        mat.emissive.setHex(0xff0011);
+        mat.emissiveIntensity = 4.2;
+      } else {
+        mat.emissive.setHex(0xff0022);
+        mat.emissiveIntensity = 0.85; // Subtle, elegant running light
+      }
+    }
+
+    // Also update any fallback tail meshes
     for (const tail of this.tailLights) {
       const mat = tail.material as THREE.MeshStandardMaterial;
       if (isReversing) {
@@ -130,20 +162,24 @@ export class LightingSystem {
         mat.emissiveIntensity = 2.5;
       } else if (isBraking) {
         mat.emissive.setHex(0xff0011);
-        mat.emissiveIntensity = 4.0;
+        mat.emissiveIntensity = 4.2;
       } else {
-        mat.emissive.setHex(0xff1122);
-        mat.emissiveIntensity = 0.8;
+        mat.emissive.setHex(0xff0022);
+        mat.emissiveIntensity = 0.85;
       }
     }
 
-    this.rearBrakePointLight.intensity = isBraking ? 45 : 0;
+    // Dynamic ground illumination under braking
+    this.rearBrakePointLight.intensity = isBraking ? 70 : 0;
 
-    // 3. Slight volumetric beam flutter based on RPM/speed for immersion
-    const flutter = 1.0 + Math.sin(Date.now() * 0.02) * 0.03;
+    // 3. Subtle atmospheric beam flutter
+    const flutter = 1.0 + Math.sin(Date.now() * 0.02) * 0.02;
     for (const beam of this.volumetricBeams) {
-      const mat = beam.material as THREE.MeshBasicMaterial;
-      mat.opacity = 0.16 * flutter;
+      if (beam.material instanceof THREE.ShaderMaterial) {
+        beam.material.uniforms.uIntensity.value = 0.045 * flutter;
+      } else if (beam.material instanceof THREE.MeshBasicMaterial) {
+        beam.material.opacity = 0.035 * flutter;
+      }
     }
   }
 

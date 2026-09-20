@@ -68,14 +68,38 @@ export const PorscheGameCanvas: React.FC = () => {
 
     // 1. Scene & Environment
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x060c14, 0.0038);
+    scene.background = new THREE.Color(0x050912);
+    scene.fog = new THREE.FogExp2(0x050912, 0.0035);
+
+    // Midnight sky starfield
+    const starGeom = new THREE.BufferGeometry();
+    const starCount = 800;
+    const starPositions = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(Math.random() * 0.88); // upper dome
+      const dist = 450 + Math.random() * 50;
+      starPositions[i * 3] = dist * Math.sin(phi) * Math.cos(theta);
+      starPositions[i * 3 + 1] = dist * Math.cos(phi) + 10;
+      starPositions[i * 3 + 2] = dist * Math.sin(phi) * Math.sin(theta);
+    }
+    starGeom.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+    const starMat = new THREE.PointsMaterial({
+      color: 0x9bc2e6,
+      size: 1.5,
+      transparent: true,
+      opacity: 0.75,
+      sizeAttenuation: false,
+    });
+    const starPoints = new THREE.Points(starGeom, starMat);
+    scene.add(starPoints);
 
     // Midnight Ambient & Moonlight
-    const ambientLight = new THREE.AmbientLight(0x0a1422, 1.2);
+    const ambientLight = new THREE.AmbientLight(0x182436, 1.8);
     scene.add(ambientLight);
 
-    const moonLight = new THREE.DirectionalLight(0x284260, 1.4);
-    moonLight.position.set(100, 150, 50);
+    const moonLight = new THREE.DirectionalLight(0x4a6a92, 2.5);
+    moonLight.position.set(80, 120, 60);
     moonLight.castShadow = true;
     moonLight.shadow.mapSize.width = 2048;
     moonLight.shadow.mapSize.height = 2048;
@@ -108,6 +132,38 @@ export const PorscheGameCanvas: React.FC = () => {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
 
+    // Generate Procedural Midnight Environment Map for PBR Car Reflections
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    pmremGenerator.compileEquirectangularShader();
+
+    const envScene = new THREE.Scene();
+    const envGeom = new THREE.SphereGeometry(200, 16, 16);
+    const envMat = new THREE.MeshBasicMaterial({
+      side: THREE.BackSide,
+      color: 0x1e2c3d,
+    });
+    envScene.add(new THREE.Mesh(envGeom, envMat));
+
+    // Studio softbox light cards in environment for gorgeous car curve reflections
+    const stripMat = new THREE.MeshBasicMaterial({ color: 0x9ec5f7 });
+    const strip1 = new THREE.Mesh(new THREE.PlaneGeometry(80, 20), stripMat);
+    strip1.position.set(0, 60, -40);
+    strip1.rotation.x = Math.PI / 3;
+    envScene.add(strip1);
+
+    const strip2 = new THREE.Mesh(new THREE.PlaneGeometry(80, 20), stripMat);
+    strip2.position.set(0, 60, 40);
+    strip2.rotation.x = -Math.PI / 3;
+    envScene.add(strip2);
+
+    const envMap = pmremGenerator.fromScene(envScene).texture;
+    scene.environment = envMap;
+
+    // Dedicated Chase-Cam Fill Light (illuminates car rear and spoiler in chase view)
+    const rearFillLight = new THREE.DirectionalLight(0x6085a8, 2.2);
+    rearFillLight.position.set(0, 25, 40);
+    scene.add(rearFillLight);
+
     // 3. Postprocessing ("Peak Lightning" Bloom)
     const composer = new EffectComposer(renderer);
     const renderPass = new RenderPass(scene, camera);
@@ -115,9 +171,9 @@ export const PorscheGameCanvas: React.FC = () => {
 
     const bloomPass = new UnrealBloomPass(
       new THREE.Vector2(width, height),
-      0.85, // bloom strength
-      0.45, // bloom radius
-      0.72  // bloom threshold
+      0.65, // bloom strength
+      0.35, // bloom radius
+      0.82  // bloom threshold
     );
     composer.addPass(bloomPass);
 
@@ -172,6 +228,9 @@ export const PorscheGameCanvas: React.FC = () => {
     window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('pointerdown', handlePointerDown);
 
+    (window as any).__SCENE__ = scene;
+    (window as any).__CAMERA__ = camera;
+
     // 8. Load Porsche 992 GT3 R Model
     const loader = new GLTFLoader();
     loader.load(
@@ -179,10 +238,15 @@ export const PorscheGameCanvas: React.FC = () => {
       (gltf) => {
         if (isDisposed) return;
         calibratedCar = calibratePorscheModel(gltf.scene);
+        (window as any).__CAR__ = calibratedCar;
         scene.add(calibratedCar.root);
 
-        // Attach lighting system with calibrated brake discs
-        lightingSystem = new LightingSystem(calibratedCar.root, calibratedCar.brakeDiscs);
+        // Attach lighting system with calibrated brake discs and taillight materials
+        lightingSystem = new LightingSystem(
+          calibratedCar.root,
+          calibratedCar.brakeDiscs,
+          calibratedCar.taillightMaterials
+        );
 
         setLoadingProgress(null); // Fully loaded!
       },
@@ -347,6 +411,8 @@ export const PorscheGameCanvas: React.FC = () => {
       window.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('resize', handleResize);
 
+      starGeom.dispose();
+      starMat.dispose();
       tireSmoke.dispose();
       if (lightingSystem) lightingSystem.dispose();
       audioEngine.stop();

@@ -42,7 +42,7 @@ export class GameCamera {
 
     // Coordinate frame from car heading
     const forwardDir = new THREE.Vector3(Math.sin(heading), 0, Math.cos(heading));
-    const rightDir = new THREE.Vector3(Math.cos(heading), 0, -Math.sin(heading));
+    const lateralDir = new THREE.Vector3(Math.cos(heading), 0, -Math.sin(heading)); // Local +X (Left in Porsche model)
     const upDir = new THREE.Vector3(0, 1, 0);
 
     const carPos = state.position;
@@ -53,12 +53,12 @@ export class GameCamera {
 
     switch (this.mode) {
       case 'chase': {
-        // High speed dynamic FOV dilation: 60 deg -> up to 76 deg at 260 km/h
+        // High speed dynamic FOV dilation: 60 deg -> up to 75 deg at 260 km/h
         const speedRatio = Math.min(1.0, state.speedKmh / 260);
         targetFov = 60 + speedRatio * 15;
 
         // Position camera behind and slightly above vehicle
-        const chaseDist = 6.2;
+        const chaseDist = 6.4;
         const chaseHeight = 2.15;
         targetPos.copy(carPos)
           .addScaledVector(forwardDir, -chaseDist)
@@ -66,7 +66,7 @@ export class GameCamera {
 
         // Lookahead: target slightly ahead of vehicle
         lookTarget.copy(carPos)
-          .addScaledVector(forwardDir, 6.5)
+          .addScaledVector(forwardDir, 7.0)
           .addScaledVector(upDir, 0.85);
 
         if (!this.initialized) {
@@ -90,15 +90,15 @@ export class GameCamera {
         targetFov = 72;
         const eyeOffset = PORSCHE_CONSTANTS.COCKPIT_EYE;
 
-        // Transform local eye position to world
+        // Transform local eye position to world (aligned with bucket seat & steering column)
         targetPos.copy(carPos)
-          .addScaledVector(rightDir, eyeOffset[0])
+          .addScaledVector(lateralDir, eyeOffset[0])
           .addScaledVector(upDir, eyeOffset[1])
           .addScaledVector(forwardDir, eyeOffset[2]);
 
-        // Look forward through windshield
+        // Look forward through windshield over steering wheel
         lookTarget.copy(targetPos)
-          .addScaledVector(forwardDir, 25.0)
+          .addScaledVector(forwardDir, 35.0)
           .addScaledVector(upDir, -0.05);
 
         this.camera.position.copy(targetPos);
@@ -108,16 +108,16 @@ export class GameCamera {
       }
 
       case 'bumper': {
-        targetFov = 78;
+        targetFov = 80;
 
-        // Low ground-level bumper view
+        // Front splitter viewpoint ahead of chassis nose
         targetPos.copy(carPos)
-          .addScaledVector(forwardDir, 2.25)
-          .addScaledVector(upDir, 0.38);
+          .addScaledVector(forwardDir, 2.48)
+          .addScaledVector(upDir, 0.40);
 
         lookTarget.copy(targetPos)
           .addScaledVector(forwardDir, 35.0)
-          .addScaledVector(upDir, 0.1);
+          .addScaledVector(upDir, 0.02);
 
         this.camera.position.copy(targetPos);
         this.camera.lookAt(lookTarget);
