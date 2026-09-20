@@ -2,26 +2,37 @@
 
 import React, { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { createVolumetricMesh } from "@/lib/three/createVolumetricText";
+import { createBlueprintMonolith } from "@/lib/three/createBlueprintMonolith";
+import { createSpatialConsole, LightingState } from "@/lib/three/createSpatialConsole";
+import { CameraSplineRail, ActiveChamber } from "@/lib/three/CameraSplineRail";
 
 export interface MorphControlsState {
-  intensity: number; // 0.0 to 1.0 (default 0.85)
-  temperature: number; // 2700 to 6500 Kelvin (default 3200)
+  intensity: number; // 0.0 to 1.0
+  temperature: number; // 1800 to 6500 Kelvin
+  beamAngle: number; // 15 to 180 degrees
   environment: "studio" | "concrete" | "cedar" | "gallery";
 }
 
 interface MorphCanvasProps {
   scrollProgress: number; // 0.0 to 1.0
   controlsState: MorphControlsState;
+  onControlsChange?: (state: Partial<MorphControlsState>) => void;
+  onChamberChange?: (chamber: ActiveChamber) => void;
+  onReserveClick?: () => void;
 }
 
-// Convert Kelvin temperature to approximate RGB Color
+// Convert Kelvin temperature to physically accurate RGB Color
 function kelvinToRGB(kelvin: number): THREE.Color {
   const temp = kelvin / 100;
   let red = 0;
   let green = 0;
   let blue = 0;
 
-  // Red
   if (temp <= 66) {
     red = 255;
   } else {
@@ -30,7 +41,6 @@ function kelvinToRGB(kelvin: number): THREE.Color {
     red = Math.max(0, Math.min(255, red));
   }
 
-  // Green
   if (temp <= 66) {
     green = temp;
     green = 99.4708025861 * Math.log(green) - 161.1195681661;
@@ -41,7 +51,6 @@ function kelvinToRGB(kelvin: number): THREE.Color {
     green = Math.max(0, Math.min(255, green));
   }
 
-  // Blue
   if (temp >= 66) {
     blue = 255;
   } else if (temp <= 19) {
@@ -58,11 +67,13 @@ function kelvinToRGB(kelvin: number): THREE.Color {
 export default function MorphCanvas({
   scrollProgress,
   controlsState,
+  onControlsChange,
+  onChamberChange,
+  onReserveClick,
 }: MorphCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef({ scrollProgress, controlsState });
 
-  // Keep stateRef synced
   useEffect(() => {
     stateRef.current = { scrollProgress, controlsState };
   }, [scrollProgress, controlsState]);
@@ -75,12 +86,13 @@ export default function MorphCanvas({
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: "high-performance",
-      alpha: true,
+      alpha: false,
+      stencil: false,
     });
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.25;
+    renderer.toneMappingExposure = 1.35;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -88,490 +100,627 @@ export default function MorphCanvas({
 
     // --- 2. SCENE & CAMERA ---
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x080808);
-    scene.fog = new THREE.FogExp2(0x080808, 0.07);
+    scene.background = new THREE.Color(0x060608);
+    scene.fog = new THREE.FogExp2(0x060608, 0.055);
 
     const camera = new THREE.PerspectiveCamera(
-      40,
+      38,
       window.innerWidth / window.innerHeight,
       0.1,
       100
     );
-    camera.position.set(0, 0.5, 5.4);
+    const cameraRail = new CameraSplineRail(camera);
 
-    // --- 3. MATERIALS ---
-    // Milled Aluminium Material (CNC 6063-T6 Bead-Blasted)
-    const aluminiumMat = new THREE.MeshStandardMaterial({
-      color: 0xa6a19a,
-      metalness: 0.94,
-      roughness: 0.2,
-    });
-
-    const darkAnodizedMat = new THREE.MeshStandardMaterial({
-      color: 0x1c1c1c,
-      metalness: 0.88,
-      roughness: 0.32,
-    });
-
-    const brassAccentMat = new THREE.MeshStandardMaterial({
-      color: 0xc8aa66,
-      metalness: 0.95,
-      roughness: 0.16,
-    });
-
-    // Smoked Borosilicate Glass (High transparency so inner mechanical core shines through)
-    const glassMat = new THREE.MeshPhysicalMaterial({
-      color: 0x22201d,
-      metalness: 0.04,
-      roughness: 0.05,
-      transmission: 0.92,
-      thickness: 1.1,
-      ior: 1.5,
-      transparent: true,
-      opacity: 0.9,
-      reflectivity: 0.7,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
-    });
-
-    // Optical Core Light Emitter Materials
-    const initialLightRGB = kelvinToRGB(controlsState.temperature);
-    const emitterCoreMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-    });
-
-    const emitterGlowMat = new THREE.MeshBasicMaterial({
-      color: initialLightRGB,
-      transparent: true,
-      opacity: 0.7,
-      blending: THREE.AdditiveBlending,
-    });
-
-    // Internal Light Blade Material
-    const bladeMat = new THREE.MeshStandardMaterial({
-      color: 0x2a2a2a,
-      metalness: 0.92,
-      roughness: 0.22,
-    });
-
-    // --- 4. GEOMETRY & SCULPTURE ASSEMBLY ---
-    const sculptureGroup = new THREE.Group();
-    scene.add(sculptureGroup);
-
-    // 4.1 Base Monolith (CNC Machined Aluminium Base)
-    const baseGeo = new THREE.CylinderGeometry(0.85, 0.92, 0.42, 64);
-    const baseMesh = new THREE.Mesh(baseGeo, aluminiumMat);
-    baseMesh.position.y = -1.25;
-    baseMesh.receiveShadow = true;
-    baseMesh.castShadow = true;
-    sculptureGroup.add(baseMesh);
-
-    // Base Chamfered Foot
-    const footGeo = new THREE.CylinderGeometry(0.92, 0.98, 0.16, 64);
-    const footMesh = new THREE.Mesh(footGeo, darkAnodizedMat);
-    footMesh.position.y = -1.5;
-    footMesh.receiveShadow = true;
-    sculptureGroup.add(footMesh);
-
-    // Knurled Dial Ring on Base
-    const dialRingGeo = new THREE.TorusGeometry(0.87, 0.03, 16, 64);
-    dialRingGeo.rotateX(Math.PI / 2);
-    const dialRingMesh = new THREE.Mesh(dialRingGeo, brassAccentMat);
-    dialRingMesh.position.y = -1.06;
-    sculptureGroup.add(dialRingMesh);
-
-    // Calibration Tick Ring (discrete milled notches)
-    const notchCount = 36;
-    const notchGeo = new THREE.BoxGeometry(0.015, 0.04, 0.06);
-    for (let i = 0; i < notchCount; i++) {
-      const angle = (i / notchCount) * Math.PI * 2;
-      const notch = new THREE.Mesh(notchGeo, darkAnodizedMat);
-      notch.position.set(Math.sin(angle) * 0.88, -1.18, Math.cos(angle) * 0.88);
-      notch.rotation.y = angle;
-      sculptureGroup.add(notch);
-    }
-
-    // 4.2 Top Monolith Cap
-    const topCapGeo = new THREE.CylinderGeometry(0.86, 0.84, 0.32, 64);
-    const topCapMesh = new THREE.Mesh(topCapGeo, aluminiumMat);
-    topCapMesh.position.y = 1.48;
-    topCapMesh.castShadow = true;
-    sculptureGroup.add(topCapMesh);
-
-    // Top Aperture Bezel
-    const topRingGeo = new THREE.TorusGeometry(0.85, 0.025, 16, 64);
-    topRingGeo.rotateX(Math.PI / 2);
-    const topRingMesh = new THREE.Mesh(topRingGeo, brassAccentMat);
-    topRingMesh.position.y = 1.34;
-    sculptureGroup.add(topRingMesh);
-
-    // 4.3 Central Thermal Spine (Finned vertical heat sink)
-    const spineGroup = new THREE.Group();
-    const centralRodGeo = new THREE.CylinderGeometry(0.16, 0.16, 2.45, 32);
-    const centralRodMesh = new THREE.Mesh(centralRodGeo, darkAnodizedMat);
-    centralRodMesh.castShadow = true;
-    spineGroup.add(centralRodMesh);
-
-    // Radial Cooling Fins along spine
-    const finCount = 8;
-    const finGeo = new THREE.BoxGeometry(0.018, 2.2, 0.52);
-    for (let i = 0; i < finCount; i++) {
-      const angle = (i / finCount) * Math.PI;
-      const finMesh = new THREE.Mesh(finGeo, darkAnodizedMat);
-      finMesh.rotation.y = angle;
-      finMesh.castShadow = true;
-      spineGroup.add(finMesh);
-    }
-    sculptureGroup.add(spineGroup);
-
-    // 4.4 Glowing Optoelectronic Light Core (Linear Nichia Array)
-    const coreGroup = new THREE.Group();
-    const innerCoreGeo = new THREE.CylinderGeometry(0.06, 0.06, 2.15, 32);
-    const innerCoreMesh = new THREE.Mesh(innerCoreGeo, emitterCoreMat);
-    coreGroup.add(innerCoreMesh);
-
-    const glowOuterGeo = new THREE.CylinderGeometry(0.12, 0.12, 2.2, 32);
-    const glowOuterMesh = new THREE.Mesh(glowOuterGeo, emitterGlowMat);
-    coreGroup.add(glowOuterMesh);
-    sculptureGroup.add(coreGroup);
-
-    // Primary High-Lumen Internal Point Lights
-    const internalPointLight = new THREE.PointLight(
-      initialLightRGB,
-      controlsState.intensity * 45,
-      10,
-      1.6
+    // --- 3. POST-PROCESSING BLOOM PIPELINE ---
+    const renderPass = new RenderPass(scene, camera);
+    const bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      1.15, // strength
+      0.48, // radius
+      0.80  // threshold
     );
-    internalPointLight.position.set(0, 0, 0);
-    internalPointLight.castShadow = true;
-    internalPointLight.shadow.bias = -0.001;
-    sculptureGroup.add(internalPointLight);
+    const outputPass = new OutputPass();
 
-    const internalUpperLight = new THREE.PointLight(
-      initialLightRGB,
-      controlsState.intensity * 28,
-      7,
-      1.8
-    );
-    internalUpperLight.position.set(0, 0.75, 0);
-    sculptureGroup.add(internalUpperLight);
+    const composer = new EffectComposer(renderer);
+    composer.addPass(renderPass);
+    composer.addPass(bloomPass);
+    composer.addPass(outputPass);
 
-    const internalLowerLight = new THREE.PointLight(
-      initialLightRGB,
-      controlsState.intensity * 28,
-      7,
-      1.8
-    );
-    internalLowerLight.position.set(0, -0.75, 0);
-    sculptureGroup.add(internalLowerLight);
-
-    // 4.5 Kinetic Light Blades (18 Articulating Louvers)
-    const bladesGroup = new THREE.Group();
-    const bladeCount = 18;
-    const bladeMeshes: {
-      mesh: THREE.Mesh;
-      baseAngle: number;
-      baseY: number;
-      pivot: THREE.Group;
-    }[] = [];
-
-    const bladeGeo = new THREE.BoxGeometry(0.26, 0.065, 0.01);
-
-    for (let i = 0; i < bladeCount; i++) {
-      const t = i / (bladeCount - 1);
-      const y = -0.92 + t * 1.84;
-      const angle = (i * 0.35) % (Math.PI * 2);
-
-      const pivot = new THREE.Group();
-      pivot.position.set(0, y, 0);
-      pivot.rotation.y = angle;
-
-      const bladeMesh = new THREE.Mesh(bladeGeo, bladeMat);
-      bladeMesh.position.set(0.42, 0, 0);
-      bladeMesh.rotation.z = 0.12;
-      bladeMesh.castShadow = true;
-      bladeMesh.receiveShadow = true;
-
-      pivot.add(bladeMesh);
-      bladesGroup.add(pivot);
-
-      bladeMeshes.push({
-        mesh: bladeMesh,
-        baseAngle: angle,
-        baseY: y,
-        pivot,
-      });
-    }
-    sculptureGroup.add(bladesGroup);
-
-    // 4.6 Smoked Borosilicate Glass Sleeve (Separates dramatically in Chapter 3)
-    const glassGroup = new THREE.Group();
-    const glassSleeveGeo = new THREE.CylinderGeometry(0.8, 0.8, 2.55, 64, 1, true);
-    const glassMesh = new THREE.Mesh(glassSleeveGeo, glassMat);
-    glassMesh.castShadow = true;
-    glassMesh.receiveShadow = true;
-    glassGroup.add(glassMesh);
-
-    // Smoked Glass Top & Bottom Trim Rings
-    const glassTrimTopGeo = new THREE.TorusGeometry(0.8, 0.015, 16, 64);
-    glassTrimTopGeo.rotateX(Math.PI / 2);
-    const glassTrimTop = new THREE.Mesh(glassTrimTopGeo, brassAccentMat);
-    glassTrimTop.position.y = 1.27;
-    glassGroup.add(glassTrimTop);
-
-    const glassTrimBot = new THREE.Mesh(glassTrimTopGeo, brassAccentMat);
-    glassTrimBot.position.y = -1.27;
-    glassGroup.add(glassTrimBot);
-
-    sculptureGroup.add(glassGroup);
-
-    // --- 5. SURROUNDING ARCHITECTURAL ENVIRONMENT ---
-    const envGroup = new THREE.Group();
-    scene.add(envGroup);
-
-    // Architectural Floor Plane
-    const floorGeo = new THREE.PlaneGeometry(40, 40);
-    floorGeo.rotateX(-Math.PI / 2);
+    // --- 4. GALLERY ENVIRONMENT & FLOOR ---
+    const floorGeo = new THREE.PlaneGeometry(60, 60, 64, 64);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x090909,
-      metalness: 0.35,
-      roughness: 0.6,
+      color: 0x090a0d,
+      roughness: 0.42,
+      metalness: 0.65,
     });
     const floorMesh = new THREE.Mesh(floorGeo, floorMat);
-    floorMesh.position.y = -1.58;
+    floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.position.y = -0.01;
     floorMesh.receiveShadow = true;
-    envGroup.add(floorMesh);
+    scene.add(floorMesh);
 
-    // Architectural Back Wall
-    const backWallGeo = new THREE.PlaneGeometry(40, 24);
-    const backWallMat = new THREE.MeshStandardMaterial({
-      color: 0x080808,
-      metalness: 0.15,
-      roughness: 0.85,
+    // Radial floor calibration rings
+    for (let r = 2; r <= 14; r += 3) {
+      const ringGeo = new THREE.RingGeometry(r - 0.015, r + 0.015, 64);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0x181c22,
+        side: THREE.DoubleSide,
+      });
+      const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+      ringMesh.rotation.x = -Math.PI / 2;
+      ringMesh.position.y = 0.005;
+      scene.add(ringMesh);
+    }
+
+    // Ground Caustic Dispersion Ring
+    const causticGeo = new THREE.RingGeometry(0.7, 3.4, 64);
+    const causticMat = new THREE.MeshBasicMaterial({
+      color: 0xffeedd,
+      transparent: true,
+      opacity: 0.18,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
     });
-    const backWallMesh = new THREE.Mesh(backWallGeo, backWallMat);
-    backWallMesh.position.set(0, 4, -4.5);
-    backWallMesh.receiveShadow = true;
-    envGroup.add(backWallMesh);
+    const causticRing = new THREE.Mesh(causticGeo, causticMat);
+    causticRing.rotation.x = -Math.PI / 2;
+    causticRing.position.y = 0.01;
+    scene.add(causticRing);
 
-    // Studio External Rim & Key Lights
-    const studioKeyLight = new THREE.DirectionalLight(0xfaf6ee, 1.8);
-    studioKeyLight.position.set(5, 7, 6);
-    studioKeyLight.castShadow = true;
-    studioKeyLight.shadow.mapSize.width = 2048;
-    studioKeyLight.shadow.mapSize.height = 2048;
-    scene.add(studioKeyLight);
-
-    const grazingRimLight = new THREE.DirectionalLight(0xe9e5dc, 1.1);
-    grazingRimLight.position.set(-6, 3, -2);
-    scene.add(grazingRimLight);
-
-    const ambientLight = new THREE.AmbientLight(0x121212, 1.1);
+    // --- 5. STUDIO LIGHTING ---
+    const ambientLight = new THREE.AmbientLight(0x0c0e12, 1.2);
     scene.add(ambientLight);
 
-    // --- 6. INTERACTIVE PARALLAX & LISTENERS ---
-    const mouse = { x: 0, y: 0, targetX: 0, targetY: 0 };
-    const onMouseMove = (e: MouseEvent) => {
-      mouse.targetX = (e.clientX / window.innerWidth - 0.5) * 2;
-      mouse.targetY = (e.clientY / window.innerHeight - 0.5) * 2;
-    };
-    window.addEventListener("mousemove", onMouseMove);
+    const keyDirectional = new THREE.DirectionalLight(0xfff5ea, 2.4);
+    keyDirectional.position.set(6, 12, 8);
+    keyDirectional.castShadow = true;
+    keyDirectional.shadow.mapSize.width = 2048;
+    keyDirectional.shadow.mapSize.height = 2048;
+    keyDirectional.shadow.camera.near = 0.5;
+    keyDirectional.shadow.camera.far = 30;
+    keyDirectional.shadow.camera.left = -8;
+    keyDirectional.shadow.camera.right = 8;
+    keyDirectional.shadow.camera.top = 8;
+    keyDirectional.shadow.camera.bottom = -8;
+    keyDirectional.shadow.bias = -0.0004;
+    scene.add(keyDirectional);
 
+    const rimLight = new THREE.DirectionalLight(0x4466aa, 1.4);
+    rimLight.position.set(-6, 8, -6);
+    scene.add(rimLight);
+
+    // Internal optoelectronic point lights
+    const internalCoreLight = new THREE.PointLight(0xffb573, 70, 8.5, 1.8);
+    internalCoreLight.position.set(0, 1.5, 0);
+    internalCoreLight.castShadow = true;
+    internalCoreLight.shadow.bias = -0.001;
+    scene.add(internalCoreLight);
+
+    const internalTopLight = new THREE.PointLight(0xffb573, 40, 5, 2);
+    internalTopLight.position.set(0, 2.6, 0);
+    scene.add(internalTopLight);
+
+    const internalBottomLight = new THREE.PointLight(0xffb573, 40, 5, 2);
+    internalBottomLight.position.set(0, 0.4, 0);
+    scene.add(internalBottomLight);
+
+    // --- 6. MORPH 01 SCULPTURE ASSEMBLY ---
+    const sculpture = new THREE.Group();
+    sculpture.name = "MORPH_01_Sculpture";
+    scene.add(sculpture);
+
+    // Shared High-Craft PBR Materials
+    const metalMat = new THREE.MeshStandardMaterial({
+      color: 0x22242a,
+      roughness: 0.32,
+      metalness: 0.88,
+    });
+
+    const brassMat = new THREE.MeshStandardMaterial({
+      color: 0xc8963e,
+      roughness: 0.28,
+      metalness: 0.85,
+    });
+
+    const darkAluMat = new THREE.MeshStandardMaterial({
+      color: 0x141518,
+      roughness: 0.4,
+      metalness: 0.9,
+    });
+
+    // 6A. Plinth Base
+    const plinthGroup = new THREE.Group();
+    sculpture.add(plinthGroup);
+
+    const baseGeo = new THREE.CylinderGeometry(0.58, 0.68, 0.28, 64);
+    const baseMesh = new THREE.Mesh(baseGeo, metalMat);
+    baseMesh.position.y = 0.14;
+    baseMesh.castShadow = true;
+    baseMesh.receiveShadow = true;
+    plinthGroup.add(baseMesh);
+
+    // 72 Milled Calibration Teeth
+    const numTeeth = 72;
+    const toothGeo = new THREE.BoxGeometry(0.016, 0.14, 0.035);
+    for (let i = 0; i < numTeeth; i++) {
+      const angle = (i / numTeeth) * Math.PI * 2;
+      const toothMesh = new THREE.Mesh(toothGeo, metalMat);
+      toothMesh.position.set(
+        Math.cos(angle) * 0.64,
+        0.14,
+        Math.sin(angle) * 0.64
+      );
+      toothMesh.rotation.y = -angle;
+      plinthGroup.add(toothMesh);
+    }
+
+    // Dial Collar & Bevel Ring
+    const collarGeo = new THREE.CylinderGeometry(0.54, 0.54, 0.06, 64);
+    const collarMesh = new THREE.Mesh(collarGeo, brassMat);
+    collarMesh.position.y = 0.31;
+    plinthGroup.add(collarMesh);
+
+    const bevelRingGeo = new THREE.TorusGeometry(0.53, 0.02, 16, 64);
+    const bevelRing = new THREE.Mesh(bevelRingGeo, brassMat);
+    bevelRing.rotation.x = Math.PI / 2;
+    bevelRing.position.y = 0.34;
+    plinthGroup.add(bevelRing);
+
+    // 6B. Central Thermal Spine & Cooling Fins
+    const spineGeo = new THREE.CylinderGeometry(0.12, 0.12, 2.2, 32);
+    const spineMesh = new THREE.Mesh(spineGeo, darkAluMat);
+    spineMesh.position.y = 1.48;
+    spineMesh.castShadow = true;
+    sculpture.add(spineMesh);
+
+    const numFins = 8;
+    const finGeo = new THREE.BoxGeometry(0.014, 2.0, 0.16);
+    for (let i = 0; i < numFins; i++) {
+      const angle = (i / numFins) * Math.PI;
+      const finMesh = new THREE.Mesh(finGeo, darkAluMat);
+      finMesh.position.y = 1.48;
+      finMesh.rotation.y = angle;
+      finMesh.castShadow = true;
+      sculpture.add(finMesh);
+    }
+
+    // 6C. Nichia Dual Filament Ribbons (Emissive Light Core)
+    const filamentGeo = new THREE.CylinderGeometry(0.018, 0.018, 1.9, 16);
+    const filamentMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0xffb573,
+      emissiveIntensity: 9.5,
+      roughness: 0.1,
+    });
+    const filament1 = new THREE.Mesh(filamentGeo, filamentMat);
+    filament1.position.set(0.04, 1.48, 0);
+    sculpture.add(filament1);
+
+    const filament2 = new THREE.Mesh(filamentGeo, filamentMat);
+    filament2.position.set(-0.04, 1.48, 0);
+    sculpture.add(filament2);
+
+    // Radiant Additive Glow Cylinder
+    const glowGeo = new THREE.CylinderGeometry(0.18, 0.18, 1.95, 16);
+    const glowMat = new THREE.MeshBasicMaterial({
+      color: 0xffb573,
+      transparent: true,
+      opacity: 0.42,
+      blending: THREE.AdditiveBlending,
+      side: THREE.BackSide,
+    });
+    const glowMesh = new THREE.Mesh(glowGeo, glowMat);
+    glowMesh.position.y = 1.48;
+    sculpture.add(glowMesh);
+
+    // 6D. 18 Articulating Light Blades
+    const bladeElements: { pivot: THREE.Group; mesh: THREE.Mesh }[] = [];
+    const numBlades = 18;
+    const bladeShapeGeo = new THREE.BoxGeometry(0.14, 1.85, 0.015);
+
+    for (let i = 0; i < numBlades; i++) {
+      const angle = (i / numBlades) * Math.PI * 2;
+      const pivot = new THREE.Group();
+      pivot.position.set(0, 1.48, 0);
+      pivot.rotation.y = angle;
+
+      const bladeMesh = new THREE.Mesh(bladeShapeGeo, metalMat);
+      bladeMesh.position.set(0.44, 0, 0);
+      bladeMesh.castShadow = true;
+      bladeMesh.receiveShadow = true;
+      pivot.add(bladeMesh);
+
+      // Brass axle pin
+      const pinGeo = new THREE.CylinderGeometry(0.01, 0.01, 0.04, 16);
+      const pinMesh = new THREE.Mesh(pinGeo, brassMat);
+      pinMesh.rotation.z = Math.PI / 2;
+      pinMesh.position.set(0.37, 0, 0);
+      pivot.add(pinMesh);
+
+      sculpture.add(pivot);
+      bladeElements.push({ pivot, mesh: bladeMesh });
+    }
+
+    // 6E. Crown with Convective Exhaust Louvers
+    const crownGroup = new THREE.Group();
+    crownGroup.position.y = 2.62;
+    sculpture.add(crownGroup);
+
+    const crownGeo = new THREE.CylinderGeometry(0.54, 0.52, 0.16, 64);
+    const crownMesh = new THREE.Mesh(crownGeo, metalMat);
+    crownMesh.castShadow = true;
+    crownGroup.add(crownMesh);
+
+    // 6F. Smoked Borosilicate Glass Sleeve (Separates in Chapter 2/3)
+    const glassGroup = new THREE.Group();
+    glassGroup.position.set(0, 0, 0);
+    sculpture.add(glassGroup);
+
+    const glassGeo = new THREE.CylinderGeometry(0.51, 0.51, 2.22, 64, 1, true);
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x181512,
+      roughness: 0.08,
+      metalness: 0.15,
+      transmission: 0.90,
+      ior: 1.54,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const glassMesh = new THREE.Mesh(glassGeo, glassMat);
+    glassMesh.position.y = 1.48;
+    glassGroup.add(glassMesh);
+
+    // Glass Polished Bevel Rims
+    const glassRimGeo = new THREE.TorusGeometry(0.51, 0.012, 16, 64);
+    const glassRimMat = new THREE.MeshStandardMaterial({
+      color: 0x443c32,
+      roughness: 0.15,
+      metalness: 0.75,
+    });
+    const glassRimTop = new THREE.Mesh(glassRimGeo, glassRimMat);
+    glassRimTop.rotation.x = Math.PI / 2;
+    glassRimTop.position.y = 2.59;
+    glassGroup.add(glassRimTop);
+
+    const glassRimBottom = new THREE.Mesh(glassRimGeo, glassRimMat);
+    glassRimBottom.rotation.x = Math.PI / 2;
+    glassRimBottom.position.y = 0.37;
+    glassGroup.add(glassRimBottom);
+
+    // --- 7. VOLUMETRIC SCULPTURAL TYPOGRAPHY ---
+    const typographyGroup = new THREE.Group();
+    typographyGroup.name = "VolumetricSculpturalTypography";
+    scene.add(typographyGroup);
+
+    // Chamber 1: Monumental MORPH & 01
+    const meshMorph = createVolumetricMesh("MORPH", {
+      size: 2.2,
+      depth: 0.38,
+      bevelThickness: 0.04,
+      bevelSize: 0.02,
+      color: 0x242830,
+      metalness: 0.85,
+      roughness: 0.32,
+    });
+    meshMorph.position.set(0, 1.4, -3.2);
+    typographyGroup.add(meshMorph);
+
+    const mesh01 = createVolumetricMesh("01", {
+      size: 1.8,
+      depth: 0.38,
+      bevelThickness: 0.04,
+      bevelSize: 0.02,
+      color: 0x2e323b,
+      metalness: 0.88,
+      roughness: 0.3,
+    });
+    mesh01.position.set(4.2, 1.1, -1.8);
+    mesh01.rotation.y = -0.38;
+    typographyGroup.add(mesh01);
+
+    const meshTagline = createVolumetricMesh("LIGHT, GIVEN FORM.", {
+      size: 0.38,
+      depth: 0.12,
+      bevelThickness: 0.02,
+      color: 0x1f2227,
+      metalness: 0.8,
+      roughness: 0.4,
+    });
+    meshTagline.position.set(0, 0.08, 2.8);
+    meshTagline.rotation.x = -Math.PI / 4;
+    typographyGroup.add(meshTagline);
+
+    // Chamber 2: 18 BLADES
+    const mesh18Blades = createVolumetricMesh("18 BLADES", {
+      size: 0.85,
+      depth: 0.22,
+      bevelThickness: 0.03,
+      color: 0x242830,
+      metalness: 0.85,
+      roughness: 0.32,
+    });
+    mesh18Blades.position.set(-3.2, 2.4, 0.0);
+    mesh18Blades.rotation.y = 0.52;
+    typographyGroup.add(mesh18Blades);
+
+    const meshSteer = createVolumetricMesh("0.02 DEG STEP", {
+      size: 0.34,
+      depth: 0.10,
+      bevelThickness: 0.015,
+      color: 0x1c1e24,
+      metalness: 0.8,
+      roughness: 0.35,
+    });
+    meshSteer.position.set(-3.2, 1.6, 0.0);
+    meshSteer.rotation.y = 0.52;
+    typographyGroup.add(meshSteer);
+
+    // Chamber 3: BILLET 6063 & BOROSILICATE
+    const meshBillet = createVolumetricMesh("BILLET 6063", {
+      size: 0.82,
+      depth: 0.22,
+      bevelThickness: 0.03,
+      color: 0x242830,
+      metalness: 0.88,
+      roughness: 0.3,
+    });
+    meshBillet.position.set(3.6, 2.4, -0.4);
+    meshBillet.rotation.y = -0.52;
+    typographyGroup.add(meshBillet);
+
+    const meshGlass = createVolumetricMesh("BOROSILICATE", {
+      size: 0.58,
+      depth: 0.18,
+      bevelThickness: 0.025,
+      color: 0x1e2126,
+      metalness: 0.82,
+      roughness: 0.35,
+    });
+    meshGlass.position.set(3.6, 1.5, -0.4);
+    meshGlass.rotation.y = -0.52;
+    typographyGroup.add(meshGlass);
+
+    // Chamber 4: 500 ALLOCATIONS
+    const meshAlloc = createVolumetricMesh("500 ALLOCATIONS", {
+      size: 0.68,
+      depth: 0.20,
+      bevelThickness: 0.025,
+      color: 0x2a2e36,
+      metalness: 0.88,
+      roughness: 0.3,
+    });
+    meshAlloc.position.set(0.0, 2.6, -1.5);
+    typographyGroup.add(meshAlloc);
+
+    const meshMilano = createVolumetricMesh("ATELIER MILANO", {
+      size: 0.36,
+      depth: 0.12,
+      bevelThickness: 0.018,
+      color: 0x1f2227,
+      metalness: 0.82,
+      roughness: 0.35,
+    });
+    meshMilano.position.set(0.0, 1.9, -1.5);
+    typographyGroup.add(meshMilano);
+
+    // --- 8. IN-SCENE BLUEPRINT MONOLITHS ---
+    const monolithGroup = new THREE.Group();
+    monolithGroup.name = "SpatialBlueprintMonoliths";
+    scene.add(monolithGroup);
+
+    // Monolith 01: Kinetics (Chamber 2)
+    const monolithKinetics = createBlueprintMonolith(
+      "CHASSIS & KINETICS // 02",
+      [
+        ["ACTUATION", "18 INDEPENDENT MOTOR SERVOS"],
+        ["STEP ANGLE", "0.02° HOROLOGICAL RESOLUTION"],
+        ["THERMAL SPINE", "COPPER EXTRUDED HEAT SINK"],
+        ["LUMINOUS FLUX", "2,400 DELIVERED LUMENS"],
+      ],
+      {
+        width: 2.2,
+        height: 1.5,
+        themeColor: "#d4a373",
+        anchorPoint: new THREE.Vector3(0, 1.8, 0),
+      }
+    );
+    monolithKinetics.position.set(-4.4, 1.7, 1.2);
+    monolithKinetics.rotation.y = 0.58;
+    monolithGroup.add(monolithKinetics);
+
+    // Monolith 02: Materiality (Chamber 3)
+    const monolithMaterial = createBlueprintMonolith(
+      "MATERIAL & OPTICS // 03",
+      [
+        ["ENCLOSURE", "BOROSILICATE SMOKED SLEEVE"],
+        ["CHASSIS", "6063-T6 AEROSPACE BILLET"],
+        ["TRANSMITTANCE", "92% OPTICAL EFFICIENCY"],
+        ["MACHINING", "5-AXIS CNC MILLED ATELIER"],
+      ],
+      {
+        width: 2.2,
+        height: 1.5,
+        themeColor: "#c8963e",
+        anchorPoint: new THREE.Vector3(0, 2.2, 0),
+      }
+    );
+    monolithMaterial.position.set(4.6, 1.7, 0.4);
+    monolithMaterial.rotation.y = -0.58;
+    monolithGroup.add(monolithMaterial);
+
+    // --- 9. INTERACTIVE SPATIAL CONTROL CONSOLE ---
+    const initialLighting: LightingState = {
+      kelvin: controlsState.temperature,
+      lumens: Math.round(controlsState.intensity * 2400),
+      bladeAperture: controlsState.beamAngle,
+    };
+
+    const spatialConsole = createSpatialConsole(initialLighting, (update) => {
+      if (onControlsChange) {
+        const patch: Partial<MorphControlsState> = {};
+        if (update.kelvin !== undefined) patch.temperature = update.kelvin;
+        if (update.lumens !== undefined) patch.intensity = update.lumens / 2400;
+        if (update.bladeAperture !== undefined) patch.beamAngle = update.bladeAperture;
+        onControlsChange(patch);
+      }
+    });
+
+    spatialConsole.group.position.set(0.0, 0.35, 1.9);
+    scene.add(spatialConsole.group);
+
+    // --- 10. DUAL-MODE INTERACTION & POINTER EVENTS ---
+    const raycaster = new THREE.Raycaster();
+    const mouse = { x: 0, y: 0 };
+    const orbitAngles = { theta: 0, phi: 0 };
+    let isOrbiting = false;
+    let dragStartPos = { x: 0, y: 0 };
+
+    const onPointerDown = (e: PointerEvent) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      const pointerScreen = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1
+      );
+
+      raycaster.setFromCamera(pointerScreen, camera);
+      const consumed = spatialConsole.handlePointer("pointerdown", raycaster, { x: pointerScreen.x, y: pointerScreen.y });
+
+      if (!consumed) {
+        isOrbiting = true;
+        dragStartPos = { x: e.clientX, y: e.clientY };
+      }
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      const pointerScreen = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1
+      );
+
+      mouse.x = pointerScreen.x;
+      mouse.y = pointerScreen.y;
+
+      raycaster.setFromCamera(pointerScreen, camera);
+      const consumed = spatialConsole.handlePointer("pointermove", raycaster, { x: pointerScreen.x, y: pointerScreen.y });
+
+      if (!consumed && isOrbiting) {
+        const deltaX = (e.clientX - dragStartPos.x) * 0.005;
+        const deltaY = (e.clientY - dragStartPos.y) * 0.004;
+
+        orbitAngles.theta -= deltaX;
+        orbitAngles.phi -= deltaY;
+
+        dragStartPos = { x: e.clientX, y: e.clientY };
+      }
+    };
+
+    const onPointerUp = () => {
+      spatialConsole.handlePointer("pointerup", raycaster);
+      isOrbiting = false;
+    };
+
+    const onDblClick = () => {
+      // Smooth reset of orbit inspection
+      orbitAngles.theta = 0;
+      orbitAngles.phi = 0;
+    };
+
+    const domElement = renderer.domElement;
+    domElement.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    domElement.addEventListener("dblclick", onDblClick);
+
+    // Resize Handler
     const onResize = () => {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      composer.setSize(window.innerWidth, window.innerHeight);
+      bloomPass.setSize(window.innerWidth, window.innerHeight);
     };
     window.addEventListener("resize", onResize);
 
-    // --- 7. ANIMATION & CHOREOGRAPHY LOOP ---
+    // --- 11. ANIMATION & RENDER LOOP ---
     let animationFrameId: number;
-    let clock = new THREE.Clock();
-
-    let currentProgress = 0;
-    let currentCamPos = new THREE.Vector3(0, 0.5, 5.4);
-    let currentCamTarget = new THREE.Vector3(0, 0, 0);
+    const clock = new THREE.Clock();
+    let currentChamberIndex = -1;
 
     const animate = () => {
       animationFrameId = requestAnimationFrame(animate);
+
       const elapsedTime = clock.getElapsedTime();
-      const { scrollProgress: targetProgress, controlsState: currentCtrl } =
+      const { scrollProgress: currentProgress, controlsState: currentCtrl } =
         stateRef.current;
 
-      mouse.x += (mouse.targetX - mouse.x) * 0.05;
-      mouse.y += (mouse.targetY - mouse.y) * 0.05;
-
-      currentProgress += (targetProgress - currentProgress) * 0.08;
-
-      // Update Light Colors & Intensity from Controls
-      const lightRGB = kelvinToRGB(currentCtrl.temperature);
-      emitterGlowMat.color.copy(lightRGB);
-      internalPointLight.color.copy(lightRGB);
-      internalUpperLight.color.copy(lightRGB);
-      internalLowerLight.color.copy(lightRGB);
-
-      // Environment Material switching based on Chapter Space
-      if (currentCtrl.environment === "concrete") {
-        floorMat.color.setHex(0x1a1815);
-        floorMat.roughness = 0.85;
-        floorMat.metalness = 0.12;
-        backWallMat.color.setHex(0x161412);
-        ambientLight.color.setHex(0x1a1815);
-      } else if (currentCtrl.environment === "cedar") {
-        floorMat.color.setHex(0x28190e);
-        floorMat.roughness = 0.4;
-        floorMat.metalness = 0.18;
-        backWallMat.color.setHex(0x20120a);
-        ambientLight.color.setHex(0x25140b);
-      } else if (currentCtrl.environment === "gallery") {
-        floorMat.color.setHex(0x1c1c1c);
-        floorMat.roughness = 0.32;
-        floorMat.metalness = 0.28;
-        backWallMat.color.setHex(0x161616);
-        ambientLight.color.setHex(0x202020);
-      } else {
-        // default obsidian studio
-        floorMat.color.setHex(0x090909);
-        floorMat.roughness = 0.6;
-        floorMat.metalness = 0.35;
-        backWallMat.color.setHex(0x080808);
-        ambientLight.color.setHex(0x121212);
-      }
-
-      // --- CAMERA CHOREOGRAPHY ACROSS 7 CHAPTERS ---
-      const targetCamPos = new THREE.Vector3();
-      const targetLookAt = new THREE.Vector3();
-      let targetGlassY = 0;
-      let targetBladeAperture = 0;
-      let targetSculptureRotY = 0;
-      let activeLightPower = currentCtrl.intensity;
-
-      if (currentProgress < 0.14) {
-        // 01 — ARRIVAL (Low heroic angle, dark void, rim highlights)
-        const localT = currentProgress / 0.14;
-        targetCamPos.set(
-          0.85 + mouse.x * 0.2,
-          -0.1 + localT * 0.3,
-          5.0 - localT * 0.5
-        );
-        targetLookAt.set(0, -0.15, 0);
-        targetGlassY = 0;
-        targetBladeAperture = 0.15;
-        targetSculptureRotY = localT * 0.4;
-        activeLightPower = currentCtrl.intensity * (0.6 + localT * 0.4);
-      } else if (currentProgress < 0.32) {
-        // 02 — FORM (3/4 orbital study of silhouette and proportions)
-        const localT = (currentProgress - 0.14) / 0.18;
-        const orbitAngle = 0.4 + localT * 1.35;
-        targetCamPos.set(
-          Math.sin(orbitAngle) * 4.4 + mouse.x * 0.25,
-          0.35 + Math.sin(localT * Math.PI) * 0.35,
-          Math.cos(orbitAngle) * 4.4 + mouse.y * 0.2
-        );
-        targetLookAt.set(0, 0, 0);
-        targetGlassY = 0;
-        targetBladeAperture = 0.25;
-        targetSculptureRotY = 0.4 + localT * 0.65;
-      } else if (currentProgress < 0.50) {
-        // 03 — LIGHT ENGINE (DRAMATIC EXPLODED VIEW)
-        // Glass sleeve pulls upward by 2.6 units, exposing the articulating blades & glowing core!
-        const localT = (currentProgress - 0.32) / 0.18;
-        targetCamPos.set(
-          2.8 + mouse.x * 0.2,
-          0.25 + localT * 0.3,
-          3.5 - localT * 0.3
-        );
-        targetLookAt.set(0, 0.2, 0);
-        targetGlassY = localT * 2.5; // Dramatic separation!
-        targetBladeAperture = 0.3 + localT * 0.7; // Blades fan open
-        targetSculptureRotY = 1.05 + localT * 0.9;
-        activeLightPower = currentCtrl.intensity * 1.35;
-      } else if (currentProgress < 0.68) {
-        // 04 — MATERIAL (EXTREME MACRO ZOOM ON MILLED BASE & GLASS BEVEL)
-        const localT = (currentProgress - 0.50) / 0.18;
-        targetCamPos.set(
-          0.82 + mouse.x * 0.08,
-          -0.82 + localT * 0.2,
-          1.55 + mouse.y * 0.08
-        );
-        targetLookAt.set(0.35, -0.9 + localT * 0.2, 0);
-        targetGlassY = 0.3 * (1 - localT);
-        targetBladeAperture = 0.6;
-        targetSculptureRotY = 1.95 + localT * 0.4;
-      } else if (currentProgress < 0.82) {
-        // 05 — SPACE (Architectural spatial wash)
-        const localT = (currentProgress - 0.68) / 0.14;
-        targetCamPos.set(
-          -3.2 + mouse.x * 0.35,
-          1.1 + mouse.y * 0.2,
-          5.4 - localT * 0.3
-        );
-        targetLookAt.set(0, 0.1, 0);
-        targetGlassY = 0;
-        targetBladeAperture = 0.85;
-        targetSculptureRotY = 2.35 + localT * 0.6;
-        activeLightPower = currentCtrl.intensity * 1.4;
-      } else if (currentProgress < 0.94) {
-        // 06 — CONTROL (Calibrated interaction eye-level)
-        const localT = (currentProgress - 0.82) / 0.12;
-        targetCamPos.set(
-          1.6 + mouse.x * 0.2,
-          0.2 + mouse.y * 0.15,
-          3.9 - localT * 0.2
-        );
-        targetLookAt.set(0, 0, 0);
-        targetGlassY = 0;
-        targetBladeAperture = currentCtrl.intensity;
-        targetSculptureRotY = 2.95 + localT * 0.3;
-      } else {
-        // 07 — FINALE (Heroic centered portrait elevation)
-        const localT = (currentProgress - 0.94) / 0.06;
-        targetCamPos.set(0 + mouse.x * 0.12, 0.15 + mouse.y * 0.1, 4.3);
-        targetLookAt.set(0, 0, 0);
-        targetGlassY = 0;
-        targetBladeAperture = 0.45;
-        targetSculptureRotY = 3.25 + localT * 0.2;
-        activeLightPower = currentCtrl.intensity * 1.1;
-      }
-
-      // Smooth camera interpolation
-      currentCamPos.lerp(targetCamPos, 0.06);
-      currentCamTarget.lerp(targetLookAt, 0.06);
-      camera.position.copy(currentCamPos);
-      camera.lookAt(currentCamTarget);
-
-      // Smooth glass sleeve elevation
-      glassGroup.position.y += (targetGlassY - glassGroup.position.y) * 0.08;
-
-      // Smooth blade louver articulation
-      bladeMeshes.forEach((item, index) => {
-        const offset = Math.sin(index * 0.4 + elapsedTime * 1.2) * 0.06;
-        const targetRot =
-          targetBladeAperture * (Math.PI * 0.48) + offset * targetBladeAperture;
-        item.mesh.rotation.y += (targetRot - item.mesh.rotation.y) * 0.08;
-        item.mesh.position.x = 0.42 + targetBladeAperture * 0.1;
+      // Update Spatial Console visual state
+      spatialConsole.update({
+        kelvin: currentCtrl.temperature,
+        lumens: Math.round(currentCtrl.intensity * 2400),
+        bladeAperture: currentCtrl.beamAngle,
       });
 
-      // Subtle rotation
-      sculptureGroup.rotation.y +=
-        (targetSculptureRotY - sculptureGroup.rotation.y) * 0.06;
+      // Update Camera along 3D Spline Rail
+      cameraRail.update(currentProgress, orbitAngles, { x: mouse.x * 0.1, y: mouse.y * 0.1 });
 
-      // Dynamic light intensity update
-      const pulse = Math.sin(elapsedTime * 1.8) * 0.04 + 1.0;
-      const finalPower = activeLightPower * pulse;
-      internalPointLight.intensity = finalPower * 48;
-      internalUpperLight.intensity = finalPower * 30;
-      internalLowerLight.intensity = finalPower * 30;
+      // Notify Chamber Change
+      const activeChamber = cameraRail.getActiveChamber(currentProgress);
+      if (activeChamber.index !== currentChamberIndex) {
+        currentChamberIndex = activeChamber.index;
+        onChamberChange?.(activeChamber);
+      }
 
-      renderer.render(scene, camera);
+      // Dynamic Kelvin Light Coloring
+      const activeColor = kelvinToRGB(currentCtrl.temperature);
+      internalCoreLight.color.copy(activeColor);
+      internalTopLight.color.copy(activeColor);
+      internalBottomLight.color.copy(activeColor);
+      filamentMat.emissive.copy(activeColor);
+      glowMat.color.copy(activeColor);
+      causticMat.color.copy(activeColor);
+
+      // Glass Sleeve Elevation (lifts +2.7m in Chamber 2 & 3)
+      let targetGlassY = 0;
+      if (currentProgress > 0.28 && currentProgress < 0.76) {
+        const peakT = Math.sin(((currentProgress - 0.28) / (0.76 - 0.28)) * Math.PI);
+        targetGlassY = peakT * 2.7;
+      }
+      glassGroup.position.y += (targetGlassY - glassGroup.position.y) * 0.08;
+
+      // Blade Louver Articulation
+      const targetBladeAperture = currentCtrl.beamAngle / 180;
+      bladeElements.forEach((item, index) => {
+        const offset = Math.sin(index * 0.4 + elapsedTime * 1.4) * 0.04;
+        const targetRot =
+          targetBladeAperture * (Math.PI * 0.52) + offset * targetBladeAperture;
+        item.mesh.rotation.y += (targetRot - item.mesh.rotation.y) * 0.08;
+        item.mesh.position.x = 0.44 + targetBladeAperture * 0.12;
+      });
+
+      // Subtle base rotation
+      sculpture.rotation.y += 0.0015;
+
+      // Dynamic light intensity and ground caustic pulse
+      const pulse = Math.sin(elapsedTime * 1.6) * 0.035 + 1.0;
+      const finalPower = currentCtrl.intensity * pulse;
+      internalCoreLight.intensity = finalPower * 70;
+      internalTopLight.intensity = finalPower * 40;
+      internalBottomLight.intensity = finalPower * 40;
+      causticMat.opacity = 0.14 + finalPower * 0.18;
+
+      composer.render();
     };
 
     animate();
 
     return () => {
       cancelAnimationFrame(animationFrameId);
-      window.removeEventListener("mousemove", onMouseMove);
+      domElement.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      domElement.removeEventListener("dblclick", onDblClick);
       window.removeEventListener("resize", onResize);
       if (container.contains(renderer.domElement)) {
         container.removeChild(renderer.domElement);
@@ -583,8 +732,8 @@ export default function MorphCanvas({
   return (
     <div
       ref={containerRef}
-      className="fixed inset-0 pointer-events-none z-0 overflow-hidden"
-      aria-hidden="true"
+      className="fixed inset-0 z-0 overflow-hidden cursor-grab active:cursor-grabbing"
+      aria-label="Interactive 3D Exhibition Canvas"
     />
   );
 }
