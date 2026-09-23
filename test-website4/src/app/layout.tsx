@@ -31,18 +31,18 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "MORPH 01 — Light, Given Form",
+  title: "Porsche 992 GT3 R — Midnight Racing Simulator",
   description:
-    "A programmable kinetic light sculpture engineered at the intersection of haute horlogerie, brutalist architecture, and optoelectronic physics. Machined aluminium, smoked borosilicate glass, articulating light blades.",
+    "Next-generation browser-based 3D car simulator featuring the Porsche 992 GT3 R on a midnight wet Grand Prix circuit with volumetric xenon headlights, glowing carbon-ceramic brake rotors, and realistic physics.",
   keywords: [
-    "programmable light sculpture",
-    "architectural lighting",
-    "industrial design",
-    "kinetic light",
-    "MORPH 01",
-    "collectible design",
+    "Porsche 992 GT3 R",
+    "3D car game",
+    "WebGL racing simulator",
+    "Three.js car physics",
+    "volumetric lighting",
+    "drift game",
   ],
-  authors: [{ name: "MORPH Ateliers" }],
+  authors: [{ name: "Porsche Virtual Motorsport" }],
 };
 
 export default function RootLayout({

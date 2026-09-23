@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Eye, Mic, Layers, Bot, CheckCircle2, Play, Pause, ChevronRight, Sliders, Volume2, Shield } from 'lucide-react';
+import { Eye, Mic, Layers, Bot, CheckCircle2, Play, Pause, Volume2, Shield } from 'lucide-react';
 
 type SensoryTab = 'vision' | 'audio' | 'context' | 'agent';
 

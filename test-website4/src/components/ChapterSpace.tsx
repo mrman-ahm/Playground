@@ -4,7 +4,7 @@ import React from "react";
 import { MorphControlsState } from "./MorphCanvas";
 
 interface ChapterSpaceProps {
-  isActive: boolean;
+  opacity: number;
   currentEnv: MorphControlsState["environment"];
   onSelectEnv: (env: MorphControlsState["environment"]) => void;
 }
@@ -36,25 +36,21 @@ const ENV_DESCRIPTIONS: Record<
 };
 
 export default function ChapterSpace({
-  isActive,
+  opacity,
   currentEnv,
   onSelectEnv,
 }: ChapterSpaceProps) {
+  if (opacity <= 0.01) return null;
+
   const current = ENV_DESCRIPTIONS[currentEnv];
 
   return (
     <section
-      className={`absolute inset-0 w-full h-full flex flex-col justify-center px-6 md:px-16 pt-24 pb-20 transition-all duration-700 select-none ${
-        isActive
-          ? "opacity-100 translate-y-0 pointer-events-auto"
-          : "opacity-0 translate-y-8 pointer-events-none"
-      }`}
+      style={{ opacity }}
+      className="absolute inset-0 w-full h-full flex flex-col justify-center px-6 md:px-16 pt-24 pb-20 transition-opacity duration-300 select-none pointer-events-none"
     >
-      <div className="max-w-3xl flex flex-col gap-5">
-        <div className="text-xs font-mono tracking-[0.25em] text-bone/40">
-          04 // ARCHITECTURAL RESONANCE
-        </div>
-
+      <div className="max-w-3xl flex flex-col gap-5 pointer-events-auto">
+        {/* Main Heading — No Eyebrow */}
         <h2 className="font-display font-extrabold text-4xl sm:text-6xl md:text-7xl text-bone tracking-tight uppercase leading-[0.9]">
           LIGHT TRANSFORMS
           <br />

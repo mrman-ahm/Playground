@@ -40,6 +40,7 @@ export default function ReservationModal({
       <div className="relative w-full max-w-xl border border-bone/20 bg-[#0c0d10] p-8 md:p-12 text-bone shadow-2xl">
         {/* Close Button */}
         <button
+          id="modal-close-trigger"
           onClick={onClose}
           className="absolute top-6 right-6 p-2 text-bone/50 hover:text-bone transition-colors"
           aria-label="Close allocation modal"

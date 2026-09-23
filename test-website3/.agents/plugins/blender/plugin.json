@@ -1,0 +1,4 @@
+{
+  "name": "blender",
+  "description": "Blender MCP server integration for live 3D scene inspection, bpy execution, asset import, and viewport capture."
+}

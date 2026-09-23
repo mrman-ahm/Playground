@@ -18,20 +18,18 @@ export class CameraSplineRail {
 
     // Spline points for camera position along [0.0, 1.0]
     const camPoints = [
-      new THREE.Vector3(0.0, 1.8, 8.5),   // 0.00 - Arrival: monumental low perspective
-      new THREE.Vector3(2.2, 0.8, 3.2),   // 0.28 - Base Horology: close inspection of teeth & dial
-      new THREE.Vector3(-2.8, 3.2, 3.8),  // 0.52 - Kinetic Core: angled mid-height view of blades
-      new THREE.Vector3(3.8, 2.2, 3.5),   // 0.76 - Materiality: side view of glass & aluminium
-      new THREE.Vector3(0.0, 1.6, 3.8),   // 1.00 - Console & Allocation: framed on 3D control deck
+      new THREE.Vector3(0.0, 1.6, 6.8),   // 0.00 - Chamber 1: Arrival (Centered upward monumental view)
+      new THREE.Vector3(-3.2, 2.2, 4.2),  // 0.35 - Chamber 2: Kinetics & Horology (Angled view of 18 blades)
+      new THREE.Vector3(3.4, 2.2, 4.0),   // 0.65 - Chamber 3: Material Lab (Side view of sleeve & monolith)
+      new THREE.Vector3(0.0, 1.4, 3.4),   // 1.00 - Chamber 4: Instrument & Allocation (Framed on 3D console)
     ];
 
     // Spline points for focal lookAt targets along [0.0, 1.0]
     const targetPoints = [
-      new THREE.Vector3(0.0, 1.5, 0.0),   // 0.00 - Center of sculpture body
-      new THREE.Vector3(0.0, 0.4, 0.0),   // 0.28 - Base milled dial
-      new THREE.Vector3(0.0, 2.8, 0.0),   // 0.52 - Filament & upper blade iris
-      new THREE.Vector3(0.8, 2.0, -0.5),  // 0.76 - Material monolith
-      new THREE.Vector3(0.0, 1.0, 1.0),   // 1.00 - Console dial & allocation pedestal
+      new THREE.Vector3(0.0, 1.4, 0.0),   // 0.00 - Core body & background MORPH letters
+      new THREE.Vector3(-0.6, 1.6, 0.0),  // 0.35 - Exposed blades & kinetic monolith
+      new THREE.Vector3(0.6, 1.7, 0.0),   // 0.65 - Glass sleeve & material tablet
+      new THREE.Vector3(0.0, 0.8, 1.0),   // 1.00 - 3D rotary console & numbered plinth
     ];
 
     this.positionSpline = new THREE.CatmullRomCurve3(camPoints, false, 'centripetal', 0.5);
@@ -64,8 +62,8 @@ export class CameraSplineRail {
 
     // Apply mouse parallax micro-delta
     if (mouseParallax) {
-      this.currentPosition.x += mouseParallax.x * 0.3;
-      this.currentPosition.y += mouseParallax.y * 0.2;
+      this.currentPosition.x += mouseParallax.x * 0.25;
+      this.currentPosition.y += mouseParallax.y * 0.18;
     }
 
     this.camera.position.copy(this.currentPosition);
@@ -74,12 +72,12 @@ export class CameraSplineRail {
 
   public getActiveChamber(scrollProgress: number): ActiveChamber {
     const t = Math.max(0, Math.min(1, scrollProgress));
-    if (t < 0.25) {
+    if (t < 0.28) {
       return { index: 1, name: 'ARRIVAL' };
-    } else if (t < 0.50) {
-      return { index: 2, name: 'HOROLOGY & BASE' };
-    } else if (t < 0.75) {
-      return { index: 3, name: 'KINETIC CORE' };
+    } else if (t < 0.58) {
+      return { index: 2, name: 'KINETIC CORE' };
+    } else if (t < 0.82) {
+      return { index: 3, name: 'MATERIAL LAB' };
     } else {
       return { index: 4, name: 'INSTRUMENT & ALLOCATION' };
     }

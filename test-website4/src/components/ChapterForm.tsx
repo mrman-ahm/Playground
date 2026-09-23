@@ -3,24 +3,20 @@
 import React from "react";
 
 interface ChapterProps {
-  isActive: boolean;
+  opacity: number;
 }
 
-export default function ChapterForm({ isActive }: ChapterProps) {
+export default function ChapterForm({ opacity }: ChapterProps) {
+  if (opacity <= 0.01) return null;
+
   return (
     <section
-      className={`absolute inset-0 w-full h-full flex flex-col justify-center px-6 md:px-16 pt-24 pb-20 transition-all duration-700 select-none ${
-        isActive
-          ? "opacity-100 translate-y-0 pointer-events-auto"
-          : "opacity-0 translate-y-8 pointer-events-none"
-      }`}
+      style={{ opacity }}
+      className="absolute inset-0 w-full h-full flex flex-col justify-center px-6 md:px-16 pt-24 pb-20 transition-opacity duration-300 select-none pointer-events-none"
     >
       <div className="w-full flex flex-col md:flex-row justify-between items-start gap-8">
-        {/* Left Monumental Statement */}
+        {/* Left Monumental Statement — No Eyebrow */}
         <div className="max-w-2xl flex flex-col">
-          <div className="text-xs font-mono tracking-[0.25em] text-bone/40 mb-3">
-            01 — FORM // MASS & PROPORTION
-          </div>
           <h2 className="font-display font-extrabold text-[10vw] md:text-[7vw] leading-[0.85] tracking-tight text-bone uppercase">
             AN OBJECT
             <br />

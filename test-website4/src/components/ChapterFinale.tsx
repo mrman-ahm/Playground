@@ -3,14 +3,16 @@
 import React, { useState } from "react";
 
 interface ChapterProps {
-  isActive: boolean;
+  opacity: number;
 }
 
-export default function ChapterFinale({ isActive }: ChapterProps) {
+export default function ChapterFinale({ opacity }: ChapterProps) {
   const [reserved, setReserved] = useState(false);
   const [collectorEmail, setCollectorEmail] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [serialNumber] = useState("M01-0185");
+
+  if (opacity <= 0.01 && !modalOpen) return null;
 
   const handleReserve = (e: React.FormEvent) => {
     e.preventDefault();
@@ -22,17 +24,14 @@ export default function ChapterFinale({ isActive }: ChapterProps) {
   return (
     <section
       id="reserve-section"
-      className={`absolute inset-0 w-full h-full flex flex-col justify-between px-6 md:px-16 pt-24 pb-20 transition-all duration-700 select-none ${
-        isActive
-          ? "opacity-100 translate-y-0 pointer-events-auto"
-          : "opacity-0 translate-y-8 pointer-events-none"
-      }`}
+      style={{ opacity: modalOpen ? 1 : opacity }}
+      className="absolute inset-0 w-full h-full flex flex-col justify-between px-6 md:px-16 pt-24 pb-20 transition-opacity duration-300 select-none pointer-events-none"
     >
-      {/* Top Anchor */}
+      {/* Top Status Rule — No Generic Eyebrows */}
       <div className="flex items-center justify-between border-b border-bone/10 pb-4">
-        <div className="font-mono text-xs tracking-[0.25em] text-bone/40">
-          06 // FINAL SPECIMEN ALLOCATION
-        </div>
+        <span className="font-mono text-xs tracking-[0.25em] text-bone/50 uppercase">
+          LIMITED MONOGRAPH ALLOCATION
+        </span>
         <div className="font-mono text-xs text-amber-emitter tracking-widest">
           STATUS: RESERVE OPEN FOR 2027 PRODUCTION
         </div>
@@ -40,9 +39,6 @@ export default function ChapterFinale({ isActive }: ChapterProps) {
 
       {/* Center Monumental Block */}
       <div className="max-w-3xl flex flex-col my-auto py-6">
-        <span className="font-mono text-xs tracking-[0.3em] text-bone/50 mb-2">
-          EDITION 01
-        </span>
         <h2 className="font-display font-extrabold text-[12vw] md:text-[9vw] leading-[0.84] tracking-[-0.04em] text-bone uppercase">
           MORPH 01
         </h2>
@@ -51,7 +47,7 @@ export default function ChapterFinale({ isActive }: ChapterProps) {
         </p>
 
         {/* Pricing & Reservation Direct Unit */}
-        <div className="flex flex-col sm:flex-row sm:items-baseline gap-6 mt-8 pt-6 border-t border-bone/15">
+        <div className="flex flex-col sm:flex-row sm:items-baseline gap-6 mt-8 pt-6 border-t border-bone/15 pointer-events-auto">
           <div className="flex flex-col">
             <span className="font-display font-extrabold text-4xl md:text-5xl text-bone">
               €1,480
@@ -61,7 +57,7 @@ export default function ChapterFinale({ isActive }: ChapterProps) {
             </span>
           </div>
 
-          <div className="flex flex-col gap-2 pointer-events-auto">
+          <div className="flex flex-col gap-2">
             <button
               id="reserve-modal-trigger"
               onClick={() => setModalOpen(true)}

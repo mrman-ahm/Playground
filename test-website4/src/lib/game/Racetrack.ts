@@ -138,8 +138,16 @@ export function createRacetrack(): RacetrackInstance {
   group.add(roadMesh);
 
   // 3. Track Markings (White Edge Lines & Start/Finish Grid)
-  const lineMaterial = new THREE.MeshBasicMaterial({ color: 0xefefef });
-  const startGridMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const lineMaterial = new THREE.MeshStandardMaterial({
+    color: 0x94a3b8,
+    roughness: 0.55,
+    metalness: 0.1,
+  });
+  const startGridMaterial = new THREE.MeshStandardMaterial({
+    color: 0x8899ac,
+    roughness: 0.5,
+    metalness: 0.15,
+  });
 
   // White edge lines on Left and Right borders
   const edgeLineGeom = new THREE.BufferGeometry();
@@ -179,12 +187,12 @@ export function createRacetrack(): RacetrackInstance {
   const edgeMesh = new THREE.Mesh(edgeLineGeom, lineMaterial);
   group.add(edgeMesh);
 
-  // Start/Finish Line Checker Ribbon
+  // Start/Finish Line Ribbon (Slim authentic 0.8m FIA start line)
   const startFrame = frames[0];
-  const sfGeom = new THREE.PlaneGeometry(TRACK_CONFIG.width - 0.5, 3.0);
+  const sfGeom = new THREE.PlaneGeometry(TRACK_CONFIG.width - 0.6, 0.8);
   const sfMesh = new THREE.Mesh(sfGeom, startGridMaterial);
   sfMesh.rotation.x = -Math.PI / 2;
-  sfMesh.position.copy(startFrame.pos).setY(0.01);
+  sfMesh.position.copy(startFrame.pos).setY(0.008);
   const startAngle = Math.atan2(startFrame.tangent.x, startFrame.tangent.z);
   sfMesh.rotation.z = -startAngle + Math.PI / 2;
   group.add(sfMesh);

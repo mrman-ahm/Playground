@@ -41,6 +41,7 @@ export default function NavigationEdge({
             <span>500 NUMBERED ALLOCATIONS</span>
           </div>
           <button
+            id="reserve-modal-trigger"
             onClick={onReserveClick}
             className="group relative px-4 py-2 border border-bone/30 hover:border-bone text-bone transition-colors duration-300 uppercase tracking-widest text-[11px] bg-canvas/40 backdrop-blur-sm"
             aria-label="Reserve MORPH 01 allocation"

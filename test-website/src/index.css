@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Syncopate", sans-serif;
+  --font-serif: "Cormorant Garamond", serif;
+  --font-sans: "Syne", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+
+  --color-soot: #09090b;
+  --color-soot-deep: #040405;
+  --color-bone: #dedcd5;
+  --color-bone-pure: #eceae4;
+  --color-concrete: #7a7a82;
+  --color-concrete-light: #9d9da6;
+  --color-graphite: #18181b;
+  --color-iron: #202024;
+  --color-oxidized: #50525a;
+  --color-silver: #c2c3cb;
+  --color-leather: #0d0d10;
+  --color-offwhite: #f3f1ec;
+  --color-gallery: #fbfaf7;
+  --color-rust: #853e2b;
+}
+
+:root {
+  --bg-primary: #09090b;
+  --bg-surface: #121215;
+  --text-primary: #dedcd5;
+  --text-muted: #7a7a82;
+  --border-subtle: rgba(222, 220, 213, 0.12);
+  --border-active: rgba(222, 220, 213, 0.4);
+  --ease-heavy: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-mechanical: cubic-bezier(0.05, 0.7, 0.1, 1);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  font-family: var(--font-sans), sans-serif;
+  background-color: #09090b;
+  color: #dedcd5;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+  background-color: #09090b;
+}
+
+/* Severe editorial selection */
+::selection {
+  background-color: #dedcd5;
+  color: #09090b;
+}
+
+/* Custom understated scrollbar */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track {
+  background: #09090b;
+}
+::-webkit-scrollbar-thumb {
+  background: #2a2a30;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #50525a;
+}
+
+/* Architectural typography utilities */
+.font-display {
+  font-family: "Syncopate", sans-serif;
+  letter-spacing: 0.12em;
+}
+
+.font-serif {
+  font-family: "Cormorant Garamond", Georgia, serif;
+}
+
+.font-sans {
+  font-family: "Syne", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.font-mono {
+  font-family: "JetBrains Mono", monospace;
+}
+
+/* Subtle architectural hairline dividers */
+.border-hairline {
+  border-color: rgba(222, 220, 213, 0.12);
+}
+
+.border-hairline-light {
+  border-color: rgba(14, 15, 18, 0.15);
+}
+
+/* Mechanical transitions */
+.transition-mechanical {
+  transition-timing-function: cubic-bezier(0.05, 0.7, 0.1, 1);
+  transition-duration: 180ms;
+}
+
+.transition-heavy {
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  transition-duration: 600ms;
+}
